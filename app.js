@@ -1,9 +1,18 @@
 // DSA Learning Website - Main Application
+function readList(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
 const App = {
   currentProblem: null,
   currentLanguage: 'python',
-  solvedProblems: JSON.parse(localStorage.getItem('solved_problems') || '[]'),
-  bookmarks: JSON.parse(localStorage.getItem('bookmarks') || '[]'),
+  solvedProblems: readList('solved_problems'),
+  bookmarks: readList('bookmarks'),
   chatHistory: [],
   hintLevel: 0,
   theme: localStorage.getItem('theme') || 'dark',
@@ -50,7 +59,9 @@ const App = {
       problems = problems.filter(p => p.title.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
     }
 
-    grid.innerHTML = problems.map(p => this.renderProblemCard(p)).join('');
+    grid.innerHTML = problems.length
+      ? problems.map(p => this.renderProblemCard(p)).join('')
+      : '<p class="empty-state">No problems match. Try another search or filter.</p>';
   },
 
   renderProblemCard(problem) {
@@ -155,9 +166,14 @@ const App = {
   resetEditor() {
     const editor = document.getElementById('code-editor');
     if (editor && this.currentProblem) {
-      editor.value = this.currentProblem.templates[this.currentLanguage] || '// Write your solution here';
+      editor.value = localStorage.getItem(this.draftKey())
+        ?? this.currentProblem.templates[this.currentLanguage] ?? '// Write your solution here';
     }
     document.getElementById('output-area').textContent = 'Output will appear here...';
+  },
+
+  draftKey() {
+    return `draft_${this.currentProblem.id}_${this.currentLanguage}`;
   },
 
   changeLanguage(lang) {
@@ -179,20 +195,20 @@ const App = {
     output.textContent = '⏳ Running...';
 
     if (this.currentLanguage === 'javascript') {
+      const origLog = console.log;
       try {
         const logs = [];
-        const origLog = console.log;
         console.log = (...args) => logs.push(args.map(a => 
           typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '));
         
         const fn = new Function(code);
         fn();
-        console.log = origLog;
         
         output.textContent = logs.length ? logs.join('\n') : '✅ Code ran successfully (no output)';
       } catch (e) {
-        console.log = console.log;
         output.textContent = `❌ Error: ${e.message}`;
+      } finally {
+        console.log = origLog;
       }
     } else {
       // Simulate for other languages
@@ -202,6 +218,7 @@ const App = {
 
   resetCode() {
     if (this.currentProblem) {
+      localStorage.removeItem(this.draftKey());
       this.resetEditor();
     }
   },
@@ -285,7 +302,8 @@ const App = {
     await this.aiRespond(async () => {
       const sol = this.currentProblem.solution;
       const response = await explainSolution(this.currentProblem);
-      return response + `\n\n---\n**Reference Solution (${this.currentLanguage}):**\n\`\`\`${this.currentLanguage}\n${sol.python || 'See solution in your preferred language'}\n\`\`\`\n\n**Complexity:** Time: ${sol.complexity.time}, Space: ${sol.complexity.space}`;
+      const lang = sol[this.currentLanguage] ? this.currentLanguage : 'python';
+      return response + `\n\n---\n**Reference Solution (${lang}):**\n\`\`\`${lang}\n${sol[lang] || 'No reference solution available'}\n\`\`\`\n\n**Complexity:** Time: ${sol.complexity.time}, Space: ${sol.complexity.space}`;
     });
   },
 
@@ -441,25 +459,7 @@ const App = {
   },
 
   renderMarkdown(text) {
-    return text
-      .replace(/```(\w+)?\n([\s\S]*?)```/g, (_, lang, code) => 
-        `<pre><code class="lang-${lang || ''}">${this.escapeHtml(code.trim())}</code></pre>`)
-      .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-      .replace(/^### (.+)$/gm, '<h5>$1</h5>')
-      .replace(/^## (.+)$/gm, '<h4>$1</h4>')
-      .replace(/^# (.+)$/gm, '<h3>$1</h3>')
-      .replace(/^[\*\-] (.+)$/gm, '<li>$1</li>')
-      .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>')
-      .replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
-      .replace(/\n\n/g, '</p><p>')
-      .replace(/^(?!<[hp\w])/gm, '')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
-  },
-
-  escapeHtml(text) {
-    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return renderMarkdown(text);
   },
 
   async quickHint(id) {
@@ -527,6 +527,20 @@ const App = {
     document.querySelectorAll('.lang-btn').forEach(btn => {
       btn.addEventListener('click', () => this.changeLanguage(btn.dataset.lang));
     });
+
+    // Editor: autosave drafts; Tab indents (Shift+Tab still moves focus)
+    const editor = document.getElementById('code-editor');
+    if (editor) {
+      editor.addEventListener('input', () => {
+        if (this.currentProblem) localStorage.setItem(this.draftKey(), editor.value);
+      });
+      editor.addEventListener('keydown', e => {
+        if (e.key !== 'Tab' || e.shiftKey) return;
+        e.preventDefault();
+        editor.setRangeText('    ', editor.selectionStart, editor.selectionEnd, 'end');
+        editor.dispatchEvent(new Event('input'));
+      });
+    }
 
     // Chat input
     const chatInput = document.getElementById('chat-input');

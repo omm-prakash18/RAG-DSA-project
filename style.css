@@ -975,3 +975,6 @@ footer a { color: var(--primary-light); }
   .search-box input { width: 100%; }
   .progress-section { flex-direction: column; text-align: center; }
 }
+
+.empty-state { grid-column: 1 / -1; text-align: center; padding: 48px 16px; opacity: .7; }
+:focus-visible { outline: 2px solid #7c6cff; outline-offset: 2px; }
