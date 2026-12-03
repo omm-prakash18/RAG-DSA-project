@@ -1,8 +1,8 @@
 // Gemini API Integration
 const GEMINI_CONFIG = {
-  apiKey: localStorage.getItem('') || '',
-  apiUrl: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent',
-  model: 'gemini-pro',
+  apiKey: localStorage.getItem('gemini_api_key') || '',
+  apiUrl: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+  model: 'gemini-2.5-flash',
 };
 
 function configureAPI(apiKey) {
@@ -21,9 +21,9 @@ async function askGemini(prompt) {
   }
 
   try {
-    const response = await fetch(`${GEMINI_CONFIG.apiUrl}?key=${apiKey}`, {
+    const response = await fetch(GEMINI_CONFIG.apiUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
